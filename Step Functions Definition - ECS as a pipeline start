@@ -1,0 +1,76 @@
+{
+  "Comment": "A description of my state machine",
+  "StartAt": "ECS RunTask - Data Ingestion",
+  "States": {
+    "ECS RunTask - Data Ingestion": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::ecs:runTask.sync",
+      "Next": "Glue StartJobRun",
+      "Arguments": {
+        "LaunchType": "FARGATE",
+        "Cluster": "arn:aws:ecs:us-east-1:<ACCOUNT_ID>:cluster/yulia-fargate-cluster",
+        "TaskDefinition": "arn:aws:ecs:us-east-1:<ACCOUNT_ID>:task-definition/DataIngestionTask",
+        "NetworkConfiguration": {
+          "AwsvpcConfiguration": {
+            "Subnets": [
+              "subnet-0caf5595624e02439"
+            ],
+            "SecurityGroups": [
+              "sg-0df61cb7e5be00180"
+            ],
+            "AssignPublicIp": "DISABLED"
+          }
+        }
+      }
+    },
+    "Glue StartJobRun": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Arguments": {
+        "JobName": "RawToCurated"
+      },
+      "Next": "Parallel"
+    },
+    "Parallel": {
+      "Type": "Parallel",
+      "Branches": [
+        {
+          "StartAt": "StartCrawler",
+          "States": {
+            "StartCrawler": {
+              "Type": "Task",
+              "Arguments": {
+                "Name": "curated_data"
+              },
+              "Resource": "arn:aws:states:::aws-sdk:glue:startCrawler",
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "Glue StartJobRun_AggregateIceberg",
+          "States": {
+            "Glue StartJobRun_AggregateIceberg": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::glue:startJobRun.sync",
+              "Arguments": {
+                "JobName": "Aggregate & store_Iceberg"
+              },
+              "Next": "Glue StartJobRun_UpsertToAurora"
+            },
+            "Glue StartJobRun_UpsertToAurora": {
+              "Type": "Task",
+              "Resource": "arn:aws:states:::glue:startJobRun",
+              "Arguments": {
+                "JobName": "UpsertToAurora"
+              },
+              "End": true
+            }
+          }
+        }
+      ],
+      "End": true
+    }
+  },
+  "QueryLanguage": "JSONata"
+}
