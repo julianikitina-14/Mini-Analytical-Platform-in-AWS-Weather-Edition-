@@ -3,7 +3,7 @@
 
 ## 1. Upload Lambda Layers for Lambda function to execute data ingestion
    required packages: numpy, requests (package folder provided in this repository)
-## 1.2 If using ECS task for data ingestion, use the "dockerimage_ingestion" file folder to push to ECR
+## 1.2 If using ECS task for data ingestion, use the "docker" file folder to push to ECR
 ## 2. Create a general purpose S3 bucket with "your-bucket-name" to store raw, curated data
 ## 3. Create a crawler for viewing curated data in the Glue Data Catalog
 ## 4. Create a database - Aurora engine with PostrgeSQL (Aurora Serverless for DB availability directly in the Query Editor)
