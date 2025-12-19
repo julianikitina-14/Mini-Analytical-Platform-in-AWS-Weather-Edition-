@@ -2,7 +2,7 @@
 
 
 ## 1. Upload Lambda Layers for Lambda function to execute data ingestion
-   required packages: numpy, requests (package folder provided in this repository)
+   required packages: numpy, requests
 ## 1.2 If using ECS task for data ingestion, use the "docker" file folder to push to ECR
 ## 2. Create a general purpose S3 bucket with "your-bucket-name" to store raw, curated data
 ## 3. Create a crawler for viewing curated data in the Glue Data Catalog
