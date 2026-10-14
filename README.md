@@ -1,4 +1,4 @@
-# 🌦️ Mini Analytical Platform on AWS — Weather Edition
+# 🌦️ Mini Analytical Platform on AWS - Weather Edition
 
 An end-to-end, serverless **data engineering pipeline on AWS** that ingests historical weather data from a public API, transforms it with **PySpark on AWS Glue**, stores it in a **data lake (S3 + Apache Iceberg)**, loads aggregates into **Aurora PostgreSQL**, and visualizes the results in **Amazon QuickSight** — all orchestrated with **AWS Step Functions**.
 
@@ -27,7 +27,6 @@ An end-to-end, serverless **data engineering pipeline on AWS** that ingests hist
 - [Repository Structure](#-repository-structure)
 - [How to Reproduce](#-how-to-reproduce)
 - [What I Learned](#-what-i-learned)
-- [Roadmap](#%EF%B8%8F-roadmap--possible-improvements)
 
 ---
 
@@ -46,14 +45,14 @@ An end-to-end, serverless **data engineering pipeline on AWS** that ingests hist
 
 **Key features**
 
-- ✅ **Two interchangeable ingestion options** — serverless **AWS Lambda** *or* a **Dockerized Python app on ECS Fargate**
-- ✅ **Medallion-style data lake** on S3: `raw/` (JSON) → `curated/` (Parquet) → `iceberg/` (aggregated Iceberg table)
-- ✅ **3 PySpark Glue jobs**: cleaning & flattening, aggregation into Apache Iceberg, loading to Aurora PostgreSQL
-- ✅ **Data quality handling** — missing values imputed with a moving-average window function
-- ✅ **Glue Crawler + Data Catalog** for schema discovery; **Athena** for ad-hoc SQL
-- ✅ **End-to-end orchestration** with Step Functions, including retries and parallel branches
-- ✅ **QuickSight dashboard** on top of the aggregated data
-- ✅ **Least-privilege IAM roles** documented per service
+-  **Two interchangeable ingestion options** — serverless **AWS Lambda** *or* a **Dockerized Python app on ECS Fargate**
+-  **Medallion-style data lake** on S3: `raw/` (JSON) → `curated/` (Parquet) → `iceberg/` (aggregated Iceberg table)
+-  **3 PySpark Glue jobs**: cleaning & flattening, aggregation into Apache Iceberg, loading to Aurora PostgreSQL
+-  **Data quality handling** — missing values imputed with a moving-average window function
+-  **Glue Crawler + Data Catalog** for schema discovery; **Athena** for ad-hoc SQL
+-  **End-to-end orchestration** with Step Functions, including retries and parallel branches
+-  **QuickSight dashboard** on top of the aggregated data
+-  **Least-privilege IAM roles** documented per service
 
 ---
 
@@ -352,21 +351,6 @@ Each service runs under its **own dedicated IAM role** following the principle o
 - Building **resilient orchestration** with Step Functions: sync integrations, retries, parallel branches
 - Configuring **IAM roles** per service and passing roles between services
 
----
-
-
-
-## 🗺️ Roadmap / Possible Improvements
-
-- [ ] Move database credentials to **AWS Secrets Manager** and read them in the Glue job
-- [ ] Replace hardcoded bucket names / ARNs with **job parameters** and environment config
-- [ ] Implement a true **upsert** (`INSERT … ON CONFLICT` / Iceberg `MERGE INTO`) instead of overwrite
-- [ ] Use **date-based S3 keys** (`raw/yyyy/mm/dd/…`) and partition by full date for **incremental loads** across months
-- [ ] Add **data quality checks** (AWS Glue Data Quality / Great Expectations)
-- [ ] Schedule runs with **Amazon EventBridge** and add failure alerts via **SNS**
-- [ ] Provision all infrastructure as code with **Terraform / AWS CDK**
-- [ ] Add **CI/CD** (GitHub Actions) for linting, unit tests, and deploying Glue scripts & Docker image
-- [ ] Support **multiple cities** in a single run
 
 ---
 
@@ -374,7 +358,7 @@ Each service runs under its **own dedicated IAM role** following the principle o
 
 ## 👩‍💻 Author
 
-**Yulia Nikitina** — aspiring Data Engineer
-🔗 [GitHub](https://github.com/julianikitina-14) · 💼 LinkedIn: *add your link here*
+**Yulia Nikitina** - aspiring Data Engineer in collaboration with Mateusz Cebularz, true Data & AI expert and great mentor!
 
-⭐ If you find this project useful, feel free to star the repo!
+🔗 [GitHub](https://github.com/julianikitina-14) · 💼 LinkedIn: https://www.linkedin.com/in/yulia--nikitina/
+
