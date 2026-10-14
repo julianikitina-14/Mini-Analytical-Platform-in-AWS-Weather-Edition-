@@ -20,14 +20,14 @@ An end-to-end, serverless **data engineering pipeline on AWS** that ingests hist
 - [Project Overview](#-project-overview)
 - [Architecture](#%EF%B8%8F-architecture)
 - [Tech Stack](#-tech-stack)
-- [Pipeline Walkthrough](#-pipeline-walkthrough)
-- [Orchestration](#-orchestration-with-step-functions)
+- [Pipeline Walkthrough](#pipeline-walkthrough)
+- [Orchestration](#%EF%B8%8F-orchestration-with-step-functions)
 - [Results: Athena & QuickSight](#-results)
 - [Security & IAM](#-security--iam)
 - [Repository Structure](#-repository-structure)
 - [How to Reproduce](#-how-to-reproduce)
 - [What I Learned](#-what-i-learned)
-- [Roadmap](#-roadmap--possible-improvements)
+- [Roadmap](#%EF%B8%8F-roadmap--possible-improvements)
 
 ---
 
@@ -103,7 +103,7 @@ flowchart LR
 
 
 
-> 📎 The original diagram is available in `[Architecture Diagram.pptx](Architecture%20Diagram.pptx)`.
+> 📎 The original diagram is available in [Architecture Diagram.pptx](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Architecture%20Diagram.pptx).
 
 ---
 
@@ -141,7 +141,7 @@ The same code can be deployed in two ways, which lets me compare both approaches
 
 |                | **Option 1 — AWS Lambda**                                                                  | **Option 2 — ECS Fargate (Docker)**                                                  |
 | -------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Code           | `[Ingestion Option#1 - Lambda API Call](Ingestion%20Option%231%20-%20Lambda%20API%20Call)` | `[Docker/](Docker)` · `[Ingestion Option#2 - ECS](Ingestion%20Option%232%20-%20ECS)` |
+| Code           | [Ingestion Option#1 - Lambda API Call](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Ingestion%20Option%231%20-%20Lambda%20API%20Call) | [Docker/](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/tree/main/Docker) · [Ingestion Option#2 - ECS](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Ingestion%20Option%232%20-%20ECS) |
 | Packaging      | Lambda Layers (`requests`, `numpy`)                                                        | `python:3.11-slim` image pushed to **ECR**                                           |
 | Best for       | Short, lightweight API calls                                                               | Long-running jobs, no 15-min limit, custom runtimes                                  |
 | Failure signal | Returns `statusCode`                                                                       | Exits with code `1` so Step Functions marks the task as failed                       |
@@ -151,7 +151,7 @@ The same code can be deployed in two ways, which lets me compare both approaches
 
 ### II. Glue Job #1 — Raw → Curated
 
-📄 `[Glue Job#1 - Raw to Curated]`
+📄 [Glue Job#1 - Raw to Curated](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Glue%20Job%231%20-%20Raw%20to%20Curated)
 
 Turns one deeply nested JSON document into a clean, tabular, columnar dataset:
 
@@ -169,7 +169,7 @@ A Glue Crawler scans `curated/` and registers the table schema in the **Glue Dat
 
 ### IV. Glue Job #2 — Aggregate & store in Apache Iceberg
 
-📄 `[Glue Job#2 - Aggregate & store_Iceberg]`
+📄 [Glue Job#2 - Aggregate & store_Iceberg](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Glue%20Job%232%20-%20Aggregate%20%26%20store_Iceberg)
 
 - Reads the curated table from the Data Catalog
 - Computes **daily** `avg` **/** `min` **/** `max` for all 7 weather metrics (21 aggregate columns)
@@ -179,7 +179,7 @@ A Glue Crawler scans `curated/` and registers the table schema in the **Glue Dat
 
 ### V. Glue Job #3 — Load into Aurora PostgreSQL
 
-📄 `[Glue Job#3 - Upsert to Aurora]`
+📄 [Glue Job#3 - Upsert to Aurora](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Glue%20Job%233%20-%20Upsert%20to%20Aurora)
 
 - Reads the Iceberg table with Spark SQL
 - Fetches connection details from a **Glue JDBC Connection**
@@ -200,8 +200,8 @@ A Glue Crawler scans `curated/` and registers the table schema in the **Glue Dat
 
 The whole pipeline runs as a single **Step Functions state machine**. Two definitions are provided — one per ingestion option:
 
-- `[Step Functions Definition - Lambda data ingestion as a pipeline start]`
-- `[Step Functions Definition - ECS as a pipeline start]`
+- [Step Functions Definition - Lambda data ingestion as a pipeline start](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Step%20Functions%20Definition%20-%20Lambda%20data%20ingestion%20as%20a%20pipeline%20start)
+- [Step Functions Definition - ECS as a pipeline start](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Step%20Functions%20Definition%20-%20ECS%20as%20a%20pipeline%20start)
 
 ```mermaid
 flowchart TD
@@ -244,16 +244,16 @@ FROM   wheather_data.weather_daily_summary;
 
 | Query                         | Screenshot                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------- |
-| Monthly min / max temperature | `[Athena Query_MinMax temp.png](Athena%20Queries/Athena%20Query_MinMax%20temp.png)`             |
-| Rain and snow days            | `[Athena Query_RainAndSnowDays.png](Athena%20Queries/Athena%20Query_RainAndSnowDays.png)`       |
-| Day with maximum snowfall     | `[Athena Query_DayWithMaxShowFall.png](Athena%20Queries/Athena%20Query_DayWithMaxShowFall.png)` |
+| Monthly min / max temperature | [Athena Query_MinMax temp.png](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Athena%20Queries/Athena%20Query_MinMax%20temp.png)             |
+| Rain and snow days            | [Athena Query_RainAndSnowDays.png](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Athena%20Queries/Athena%20Query_RainAndSnowDays.png)       |
+| Day with maximum snowfall     | [Athena Query_DayWithMaxShowFall.png](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/Athena%20Queries/Athena%20Query_DayWithMaxShowFall.png) |
 
 
-![Athena query example](Athena%20Queries/Athena%20Query_MinMax%20temp.png)
+![Athena query example](https://raw.githubusercontent.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/main/Athena%20Queries/Athena%20Query_MinMax%20temp.png)
 
 ### Amazon QuickSight — "Analysis of Summer Months Weather in Belgrade, 2025"
 
-The dashboard (`[QuickSight Dashboard.pdf]`) includes:
+The dashboard ([QuickSight Dashboard.pdf](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/QuickSight%20Dashboard.pdf)) includes:
 
 - **Line chart** — daily max vs. min temperature in August (peak **37.4 °C**)
 - **Bar chart** — average relative humidity by month (June / July / August)
@@ -266,7 +266,7 @@ The dashboard (`[QuickSight Dashboard.pdf]`) includes:
 
 ## 🔐 Security & IAM
 
-Each service runs under its **own dedicated IAM role** following the principle of least privilege. Full policy JSON is documented in `[iam_roles.md](iam_roles.md)`.
+Each service runs under its **own dedicated IAM role** following the principle of least privilege. Full policy JSON is documented in [iam_roles.md](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/iam_roles.md).
 
 
 | Role                    | Used by       | Purpose                                                                  |
@@ -310,7 +310,9 @@ Each service runs under its **own dedicated IAM role** following the principle o
 
 ## 🚀 How to Reproduce
 
-**Click to expand setup steps**
+<details>
+<summary><b>Click to expand setup steps</b></summary>
+
 
 1. **S3** — create a general-purpose bucket (e.g. `your-bucket-name`) with prefixes `raw/`, `curated/`, `iceberg/`, `JDBC/`.
 2. **Ingestion**
@@ -322,13 +324,15 @@ Each service runs under its **own dedicated IAM role** following the principle o
   - Upload `aws-advanced-jdbc-wrapper-*.jar` and `postgresql-*.jar` to `s3://<bucket>/JDBC/`
   - Create a **Glue JDBC Connection** with the connection URL and driver path.
 6. **Glue jobs** — create the 3 jobs from the scripts in this repo (job names: `RawToCurated`, `Aggregate & store_Iceberg`, `UpsertToAurora`); enable Iceberg support (`--datalake-formats iceberg`) for jobs 2 and 3, and pass `--CONNECTION_NAME` to job 3.
-7. **IAM** — create the roles described in `[iam_roles.md](iam_roles.md)`.
+7. **IAM** — create the roles described in [iam_roles.md](https://github.com/julianikitina-14/Mini-Analytical-Platform-in-AWS-Weather-Edition-/blob/main/iam_roles.md).
 8. **Step Functions** — create a state machine from one of the two definitions, replacing ARNs, subnet and security group IDs with your own.
 9. **Run** the state machine, e.g. with input:
   ```json
    { "latitude": 44.804, "longitude": 20.4651, "start_date": "2025-06-01", "end_date": "2025-08-31" }
   ```
 10. **Explore** results in Athena and build a QuickSight dataset on top of Aurora / Athena.
+
+</details>
 
 
 
