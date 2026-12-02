@@ -1,5 +1,19 @@
 # IAM Roles and Policies
 
+Each service runs under its own role. `<ACCOUNT_ID>` stands for the AWS account ID.
+
+**Scope notes (reviewed after the project):**
+- Wildcard resources that remain are mostly inside AWS-managed policies
+  (`AWSGlueServiceRole`, ECS task execution) or on actions that do not support
+  resource-level permissions (`ecr:GetAuthorizationToken`, `ec2:Describe*`,
+  `cloudwatch:PutMetricData`).
+- Narrowed after review: Secrets Manager access (only the Aurora credential
+  secrets, `rds-db-credentials/*`) and `lambda:InvokeFunction` (only the
+  ingestion function).
+- Still broader than needed, left as a known limitation: the inline `glue:*`
+  statement on the Glue role. A production setup would list the exact Glue
+  actions and catalog/table ARNs.
+
 
 ## Roles Review
 
@@ -219,7 +233,7 @@
                 "secretsmanager:GetSecretValue",
                 "secretsmanager:DescribeSecret"
             ],
-            "Resource": "arn:aws:secretsmanager:*:*:secret:*"
+            "Resource": "arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:rds-db-credentials/*"
         },
         {
             "Sid": "KMSDecryptKey",
@@ -230,7 +244,7 @@
             "Resource": "arn:aws:kms:*:*:key/*",
             "Condition": {
                 "StringLike": {
-                    "kms:EncryptionContext:SecretARN": "arn:aws:secretsmanager:*:*:secret:*",
+                    "kms:EncryptionContext:SecretARN": "arn:aws:secretsmanager:us-east-1:<ACCOUNT_ID>:secret:rds-db-credentials/*",
                     "kms:ViaService": "secretsmanager.*.amazonaws.com"
                 }
             }
@@ -503,7 +517,7 @@
                 "lambda:InvokeFunction"
             ],
             "Resource": [
-                "*"
+                "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:yn-API-call-function-2025*"
             ]
         }
     ]
