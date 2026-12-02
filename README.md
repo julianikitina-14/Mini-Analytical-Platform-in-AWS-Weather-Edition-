@@ -433,6 +433,6 @@ After the first version ran on AWS, I reviewed the code and fixed the following:
 
 ## 👩‍💻 Author
 
-**Yulia Nikitina** - aspiring Data Engineer, in collaboration with Mateusz Cebularz, true Data & AI expert and great mentor!
+**Yulia Nikitina** - aspiring Data Engineer, in collaboration with [Mateusz Cebularz](https://www.linkedin.com/in/mateusz-cebularz-4ba69591/), true Data & AI expert and great mentor!
 
 🔗 [GitHub](https://github.com/julianikitina-14) · 💼 [LinkedIn](https://www.linkedin.com/in/yulia--nikitina/)
