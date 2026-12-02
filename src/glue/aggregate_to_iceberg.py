@@ -1,64 +1,49 @@
+"""Glue job 2 - Curated (Parquet) -> daily summary in an Apache Iceberg table.
+
+Job parameters:
+    --BUCKET            S3 bucket of the data lake
+    --DATABASE          Glue Data Catalog database (e.g. weather_data)
+    --datalake-formats  iceberg
+    --extra-py-files    s3://<bucket>/code/weather_transforms.py
+
+Reads the curated Parquet files straight from S3 rather than through the
+crawler-maintained catalog table, so it does not depend on the crawler having
+finished (the crawler runs in parallel and only serves Athena).
+"""
+
 import sys
-from awsglue.transforms import *
-from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
+
+import weather_transforms as wt
 from awsglue.context import GlueContext
 from awsglue.job import Job
+from awsglue.utils import getResolvedOptions
+from pyspark.context import SparkContext
 
-## @params: [JOB_NAME]
-args = getResolvedOptions(sys.argv, ['JOB_NAME'])
+args = getResolvedOptions(sys.argv, ["JOB_NAME", "BUCKET", "DATABASE"])
+bucket, database = args["BUCKET"], args["DATABASE"]
 
-sc = SparkContext()
-glueContext = GlueContext(sc)
-spark = glueContext.spark_session
-job = Job(glueContext)
-job.init(args['JOB_NAME'], args)
+glue_context = GlueContext(SparkContext.getOrCreate())
+spark = glue_context.spark_session
+job = Job(glue_context)
+job.init(args["JOB_NAME"], args)
 
-#add needed configurations
-spark.conf.set("spark.sql.catalog.glue_catalog", "org.apache.iceberg.spark.SparkCatalog")
-spark.conf.set("spark.sql.catalog.glue_catalog.warehouse", "s3://yn-wheather-analytics-2025/iceberg/")
-spark.conf.set("spark.sql.catalog.glue_catalog.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog")
-spark.conf.set("spark.sql.catalog.glue_catalog.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
+catalog = "glue_catalog"
+spark.conf.set(f"spark.sql.catalog.{catalog}", "org.apache.iceberg.spark.SparkCatalog")
+spark.conf.set(f"spark.sql.catalog.{catalog}.warehouse", f"s3://{bucket}/iceberg/")
+spark.conf.set(f"spark.sql.catalog.{catalog}.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog")
+spark.conf.set(f"spark.sql.catalog.{catalog}.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
 
+curated = spark.read.parquet(f"s3://{bucket}/curated/")
+daily = wt.aggregate_daily(curated).select(*wt.daily_columns())
 
-# 2. Read data (Curated Parquet)
-# Table from Glue Catalog 
-
-from pyspark.sql.functions import col, avg, min, max, count
-source_table_name = "wheather_tablecurated" 
-source_database = "wheather_data" 
-
-datasource0 = glueContext.create_dynamic_frame.from_catalog(
-    database=source_database,
-    table_name=source_table_name,
-    transformation_ctx="datasource0"
+table = f"{catalog}.{database}.weather_daily_summary"
+print(f"Writing {daily.count()} daily rows to {table}")
+(
+    daily.writeTo(table)
+    .using("iceberg")
+    .tableProperty("write.parquet.compression-codec", "snappy")
+    .partitionedBy(daily["date"])
+    .createOrReplace()
 )
-
-df = datasource0.toDF()
-
-# 3. Daily aggregations
-
-aggregation_columns = ["temperature", "humidity", "rain", "snowfall", "snow_depth", "surface_pressure", "wind_speed"]
-aggregation_expressions = []
-
-for column in aggregation_columns:
-    aggregation_expressions.extend([
-        avg(col(column)).alias(f"avg_{column}"),
-        min(col(column)).alias(f"min_{column}"),
-        max(col(column)).alias(f"max_{column}")
-    ])
-df_agg = df.groupBy("day").agg(*aggregation_expressions)
-
-# 4. Creation of Iceberg Table and writing into it
-
-iceberg_table_name = "weather_daily_summary"
-full_table_name = f"glue_catalog.{source_database}.{iceberg_table_name}"
-
-df_agg.writeTo(full_table_name) \
-    .using("iceberg") \
-    .option("table-type", "ICEBERG") \
-    .option("format", "parquet") \
-    .option("write.parquet.compression-codec", "snappy") \
-    .createOrReplace() 
 
 job.commit()

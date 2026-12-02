@@ -1,76 +1,82 @@
+"""Glue job 3 - Iceberg daily summary -> Aurora PostgreSQL (upsert).
+
+Job parameters:
+    --BUCKET            S3 bucket of the data lake (Iceberg warehouse)
+    --DATABASE          Glue Data Catalog database holding the Iceberg table
+    --CONNECTION_NAME   Glue JDBC connection to Aurora (holds URL + credentials,
+                        ideally backed by a Secrets Manager secret)
+    --datalake-formats  iceberg
+    --extra-py-files    s3://<bucket>/code/weather_transforms.py
+
+No credentials live in this code: URL, user and password come from the Glue
+connection at run time.
+
+Upsert in two steps, because Spark's JDBC writer can only append or overwrite:
+  1. write the daily summary to a staging table (overwritten each run);
+  2. run INSERT ... ON CONFLICT (latitude, longitude, date) DO UPDATE into the
+     target table, which has a primary key and survives every run.
+Re-running the job therefore updates existing days instead of duplicating or
+dropping them.
+"""
+
 import sys
-from awsglue.transforms import *
-from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
+
+import weather_transforms as wt
 from awsglue.context import GlueContext
 from awsglue.job import Job
-from pyspark.sql import SparkSession
+from awsglue.utils import getResolvedOptions
+from pyspark.context import SparkContext
 
-# Getting connection name 
-args = getResolvedOptions(sys.argv, ['JOB_NAME', 'CONNECTION_NAME'])
+args = getResolvedOptions(sys.argv, ["JOB_NAME", "BUCKET", "DATABASE", "CONNECTION_NAME"])
 
-# Iceberg table name
-ICEBERG_TABLE = "glue_catalog.wheather_data.weather_daily_summary"
-# PostgreSQL table name
-POSTGRES_TABLE = "weather_daily_summary"
-PRIMARY_KEY_COLUMN = "day" # Primary Key column
+TARGET_TABLE = "public.weather_daily_summary"
+STAGING_TABLE = "public.weather_daily_summary_staging"
 
-sc = SparkContext.getOrCreate()
-glueContext = GlueContext(sc)
-spark = glueContext.spark_session
+glue_context = GlueContext(SparkContext.getOrCreate())
+spark = glue_context.spark_session
+job = Job(glue_context)
+job.init(args["JOB_NAME"], args)
 
-job = Job(glueContext)
-job.init(args['JOB_NAME'], args)
+catalog = "glue_catalog"
+spark.conf.set(f"spark.sql.catalog.{catalog}", "org.apache.iceberg.spark.SparkCatalog")
+spark.conf.set(f"spark.sql.catalog.{catalog}.warehouse", f"s3://{args['BUCKET']}/iceberg/")
+spark.conf.set(f"spark.sql.catalog.{catalog}.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog")
+spark.conf.set(f"spark.sql.catalog.{catalog}.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
 
-#spark.conf.set("spark.sql.extensions", "org.apache.iceberg.spark.extensions.IcebergSparkSessionExtension")
-#spark.conf.set("spark.sql.defaultCatalog", "glue_catalog") 
-spark.conf.set("spark.sql.catalog.glue_catalog", "org.apache.iceberg.spark.SparkCatalog")
-spark.conf.set("spark.sql.catalog.glue_catalog.warehouse", "s3://yn-wheather-analytics-2025/iceberg/")
-spark.conf.set("spark.sql.catalog.glue_catalog.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog")
-spark.conf.set("spark.sql.catalog.glue_catalog.io-impl", "org.apache.iceberg.aws.s3.S3FileIO")
+daily = spark.table(f"{catalog}.{args['DATABASE']}.weather_daily_summary").select(*wt.daily_columns())
 
-# 1. Reading data from Apache Iceberg Table 
-print(f"Reading data from Iceberg table: {ICEBERG_TABLE}")
+# Connection details (URL, user, password) from the Glue connection - never hardcoded
+jdbc = glue_context.extract_jdbc_conf(args["CONNECTION_NAME"])
+jdbc_url = jdbc.get("fullUrl") or jdbc["url"]
 
+# 1. Staging table
+print(f"Writing {daily.count()} rows to {STAGING_TABLE}")
+(
+    daily.write.format("jdbc")
+    .option("url", jdbc_url)
+    .option("user", jdbc["user"])
+    .option("password", jdbc["password"])
+    .option("driver", "org.postgresql.Driver")
+    .option("dbtable", STAGING_TABLE)
+    .option("truncate", "true")
+    .mode("overwrite")
+    .save()
+)
 
-df = spark.sql(f"SELECT * FROM {ICEBERG_TABLE}")
+# 2. Upsert into the target table, in one transaction
+jvm = spark.sparkContext._jvm
+connection = jvm.java.sql.DriverManager.getConnection(jdbc_url, jdbc["user"], jdbc["password"])
+try:
+    connection.setAutoCommit(False)
+    statement = connection.createStatement()
+    statement.execute(wt.create_table_sql(TARGET_TABLE))
+    affected = statement.executeUpdate(wt.upsert_sql(TARGET_TABLE, STAGING_TABLE))
+    connection.commit()
+    print(f"Upserted {affected} rows into {TARGET_TABLE}")
+except Exception:
+    connection.rollback()
+    raise
+finally:
+    connection.close()
 
-# --- 2.  JDBC for Upsert ---
-
-#  Getitng conenction options from Glue connection
-
-import boto3
-
-# Get connection details from Glue Data Catalog
-glue_client = boto3.client('glue')
-connection_response = glue_client.get_connection(Name=args['CONNECTION_NAME'])
-connection_properties = connection_response['Connection']['ConnectionProperties']
-
-# Extract JDBC connection details
-jdbc_url = connection_properties['JDBC_CONNECTION_URL']
-jdbc_user = '<REMOVED>' # 'postgres'
-jdbc_password = '<REMOVED>' #'<REMOVED>'
-
-#jdbc_url = glueContext.extract_jdbc_url(args['CONNECTION_NAME'])
-#jdbc_user = glueContext.extract_jdbc_user(args['CONNECTION_NAME'])
-#jdbc_password = glueContext.extract_jdbc_password(args['CONNECTION_NAME'])
-
-# --- 3. Upsert to PostgreSQL ---
-
-jdbc_write_options = {
-    "url":"jdbc:postgresql://<AURORA_ENDPOINT>:5432/weather", #initial - "jdbc:postgresql://<AURORA_ENDPOINT>:5432/weather", ver 2 - "jdbc:postgresql://<AURORA_ENDPOINT>:5432/weather"
-    "user": jdbc_user,
-    "password": jdbc_password,
-    "dbtable": POSTGRES_TABLE,
-    "driver": "org.postgresql.Driver",
-    "connectTimeout": "90", # <- for Serverless
-    "queryTimeout": "3600",
-    "currentSchema": "public"
-}
-
-print(f"Writing {df.count()} records to PostgreSQL table: {POSTGRES_TABLE}")
-
-df.write.format("jdbc").options(**jdbc_write_options).mode("overwrite").save()
-
-job.commit() 
-print("Job finished successfully! Data loaded into Aurora PostgreSQL.")
+job.commit()
