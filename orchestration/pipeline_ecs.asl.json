@@ -1,69 +1,72 @@
 {
-  "Comment": "A description of my state machine",
-  "StartAt": "ECS RunTask - Data Ingestion",
+  "Comment": "Weather pipeline - ingestion via ECS Fargate. Replace ${...} placeholders before deploying.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "Ingest weather data (ECS)",
   "States": {
-    "ECS RunTask - Data Ingestion": {
+    "Ingest weather data (ECS)": {
       "Type": "Task",
       "Resource": "arn:aws:states:::ecs:runTask.sync",
-      "Next": "Glue StartJobRun",
       "Arguments": {
         "LaunchType": "FARGATE",
-        "Cluster": "arn:aws:ecs:us-east-1:<ACCOUNT_ID>:cluster/yulia-fargate-cluster",
-        "TaskDefinition": "arn:aws:ecs:us-east-1:<ACCOUNT_ID>:task-definition/DataIngestionTask",
+        "Cluster": "${EcsClusterArn}",
+        "TaskDefinition": "${EcsTaskDefinitionArn}",
         "NetworkConfiguration": {
           "AwsvpcConfiguration": {
-            "Subnets": [
-              "subnet-0caf5595624e02439"
-            ],
-            "SecurityGroups": [
-              "sg-0df61cb7e5be00180"
-            ],
+            "Subnets": ["${PrivateSubnetId}"],
+            "SecurityGroups": ["${SecurityGroupId}"],
             "AssignPublicIp": "DISABLED"
           }
+        },
+        "Overrides": {
+          "ContainerOverrides": [
+            {
+              "Name": "${ContainerName}",
+              "Environment": [
+                { "Name": "LATITUDE",   "Value": "{% $exists($states.input.latitude)   ? $string($states.input.latitude)   : '' %}" },
+                { "Name": "LONGITUDE",  "Value": "{% $exists($states.input.longitude)  ? $string($states.input.longitude)  : '' %}" },
+                { "Name": "START_DATE", "Value": "{% $exists($states.input.start_date) ? $states.input.start_date : '' %}" },
+                { "Name": "END_DATE",   "Value": "{% $exists($states.input.end_date)   ? $states.input.end_date   : '' %}" }
+              ]
+            }
+          ]
         }
-      }
+      },
+      "Next": "Raw to curated (Glue)"
     },
-    "Glue StartJobRun": {
+    "Raw to curated (Glue)": {
       "Type": "Task",
       "Resource": "arn:aws:states:::glue:startJobRun.sync",
-      "Arguments": {
-        "JobName": "RawToCurated"
-      },
-      "Next": "Parallel"
+      "Arguments": { "JobName": "RawToCurated" },
+      "Next": "Catalog and load"
     },
-    "Parallel": {
+    "Catalog and load": {
       "Type": "Parallel",
+      "Comment": "Job 2 reads the curated Parquet directly from S3, so it does not wait for the crawler; the crawler only refreshes the catalog table Athena uses.",
       "Branches": [
         {
-          "StartAt": "StartCrawler",
+          "StartAt": "Refresh catalog (crawler)",
           "States": {
-            "StartCrawler": {
+            "Refresh catalog (crawler)": {
               "Type": "Task",
-              "Arguments": {
-                "Name": "curated_data"
-              },
               "Resource": "arn:aws:states:::aws-sdk:glue:startCrawler",
+              "Arguments": { "Name": "curated_data" },
               "End": true
             }
           }
         },
         {
-          "StartAt": "Glue StartJobRun_AggregateIceberg",
+          "StartAt": "Aggregate to Iceberg (Glue)",
           "States": {
-            "Glue StartJobRun_AggregateIceberg": {
+            "Aggregate to Iceberg (Glue)": {
               "Type": "Task",
               "Resource": "arn:aws:states:::glue:startJobRun.sync",
-              "Arguments": {
-                "JobName": "Aggregate & store_Iceberg"
-              },
-              "Next": "Glue StartJobRun_UpsertToAurora"
+              "Arguments": { "JobName": "AggregateToIceberg" },
+              "Next": "Load to Aurora (Glue)"
             },
-            "Glue StartJobRun_UpsertToAurora": {
+            "Load to Aurora (Glue)": {
               "Type": "Task",
-              "Resource": "arn:aws:states:::glue:startJobRun",
-              "Arguments": {
-                "JobName": "UpsertToAurora"
-              },
+              "Resource": "arn:aws:states:::glue:startJobRun.sync",
+              "Arguments": { "JobName": "LoadToAurora" },
               "End": true
             }
           }
@@ -71,6 +74,5 @@
       ],
       "End": true
     }
-  },
-  "QueryLanguage": "JSONata"
+  }
 }

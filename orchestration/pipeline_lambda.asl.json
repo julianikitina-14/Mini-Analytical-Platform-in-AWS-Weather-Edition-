@@ -1,15 +1,16 @@
 {
-  "Comment": "A description of my state machine",
-  "StartAt": "Lambda Invoke",
+  "Comment": "Weather pipeline - ingestion via Lambda. Replace ${...} placeholders before deploying.",
+  "QueryLanguage": "JSONata",
+  "StartAt": "Ingest weather data (Lambda)",
   "States": {
-    "Lambda Invoke": {
+    "Ingest weather data (Lambda)": {
       "Type": "Task",
       "Resource": "arn:aws:states:::lambda:invoke",
-      "Output": "{% $states.result.Payload %}",
       "Arguments": {
-        "FunctionName": "arn:aws:lambda:us-east-1:<ACCOUNT_ID>:function:yn-API-call-function-2025:$LATEST",
+        "FunctionName": "${IngestionLambdaArn}",
         "Payload": "{% $states.input %}"
       },
+      "Output": "{% $states.result.Payload %}",
       "Retry": [
         {
           "ErrorEquals": [
@@ -22,51 +23,51 @@
           "MaxAttempts": 3,
           "BackoffRate": 2,
           "JitterStrategy": "FULL"
+        },
+        {
+          "Comment": "Open-Meteo temporarily unavailable - raised by weather_ingest.py",
+          "ErrorEquals": ["WeatherApiError"],
+          "IntervalSeconds": 30,
+          "MaxAttempts": 2,
+          "BackoffRate": 2
         }
       ],
-      "Next": "Glue StartJobRun"
+      "Next": "Raw to curated (Glue)"
     },
-    "Glue StartJobRun": {
+    "Raw to curated (Glue)": {
       "Type": "Task",
       "Resource": "arn:aws:states:::glue:startJobRun.sync",
-      "Arguments": {
-        "JobName": "RawToCurated"
-      },
-      "Next": "Parallel"
+      "Arguments": { "JobName": "RawToCurated" },
+      "Next": "Catalog and load"
     },
-    "Parallel": {
+    "Catalog and load": {
       "Type": "Parallel",
+      "Comment": "Job 2 reads the curated Parquet directly from S3, so it does not wait for the crawler; the crawler only refreshes the catalog table Athena uses.",
       "Branches": [
         {
-          "StartAt": "StartCrawler",
+          "StartAt": "Refresh catalog (crawler)",
           "States": {
-            "StartCrawler": {
+            "Refresh catalog (crawler)": {
               "Type": "Task",
-              "Arguments": {
-                "Name": "curated_data"
-              },
               "Resource": "arn:aws:states:::aws-sdk:glue:startCrawler",
+              "Arguments": { "Name": "curated_data" },
               "End": true
             }
           }
         },
         {
-          "StartAt": "Glue StartJobRun_AggregateIceberg",
+          "StartAt": "Aggregate to Iceberg (Glue)",
           "States": {
-            "Glue StartJobRun_AggregateIceberg": {
+            "Aggregate to Iceberg (Glue)": {
               "Type": "Task",
               "Resource": "arn:aws:states:::glue:startJobRun.sync",
-              "Arguments": {
-                "JobName": "Aggregate & store_Iceberg"
-              },
-              "Next": "Glue StartJobRun_UpsertToAurora"
+              "Arguments": { "JobName": "AggregateToIceberg" },
+              "Next": "Load to Aurora (Glue)"
             },
-            "Glue StartJobRun_UpsertToAurora": {
+            "Load to Aurora (Glue)": {
               "Type": "Task",
-              "Resource": "arn:aws:states:::glue:startJobRun",
-              "Arguments": {
-                "JobName": "UpsertToAurora"
-              },
+              "Resource": "arn:aws:states:::glue:startJobRun.sync",
+              "Arguments": { "JobName": "LoadToAurora" },
               "End": true
             }
           }
@@ -74,6 +75,5 @@
       ],
       "End": true
     }
-  },
-  "QueryLanguage": "JSONata"
+  }
 }
